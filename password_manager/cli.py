@@ -8,8 +8,13 @@ from cryptography.exceptions import UnsupportedAlgorithm
 from .auth import require_terminal
 from .crypto import encrypt_vault
 from .storage import locked_storage
-from .validation import VaultError, entry_id
-from .vault import add_entry, initialize, unlocked
+from .validation import FIELD_LIMITS, VaultError, entry_id, password_length
+from .vault import (
+    add_entry, change_master, delete_entry, find_entry, generate_password, initialize,
+    unlocked, update_entry,
+)
+
+RECORD_COMMANDS = {"show", "update", "delete"}
 
 
 class SafeParser(argparse.ArgumentParser):
@@ -19,52 +24,84 @@ class SafeParser(argparse.ArgumentParser):
 
 
 def parser():
-    result = SafeParser(description="Local password manager: Checkpoint 2.")
+    result = SafeParser(description="Local password manager: Checkpoint 3.")
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("init", help="Create a vault")
     commands.add_parser("add", help="Add an encrypted entry")
     commands.add_parser("list", help="List entry IDs and labels")
     show = commands.add_parser("show", help="View an entry with its password hidden")
     show.add_argument("entry_id", metavar="ENTRY_ID")
+    update = commands.add_parser("update", help="Replace one field of an entry")
+    update.add_argument("entry_id", metavar="ENTRY_ID")
+    update.add_argument("field", choices=list(FIELD_LIMITS))
+    delete = commands.add_parser("delete", help="Delete an entry after confirmation")
+    delete.add_argument("entry_id", metavar="ENTRY_ID")
+    commands.add_parser("change-master", help="Re-encrypt the vault with a new master password")
+    generate = commands.add_parser("generate", help="Print a new random password")
+    generate.add_argument(
+        "--length", type=password_length, default=20, metavar="N",
+        help="12 to 128 characters (default 20)",
+    )
     return result
+
+
+def harden_process():
+    """Disable core dumps and keep new files private before any secret is read."""
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    os.umask(0o077)
+
+
+def run(args, storage):
+    """Run one vault command. Every command except init unlocks the vault first."""
+    if args.command == "init":
+        initialize(storage)
+        print("Vault created.")
+        return
+    with unlocked(storage) as (payload, key, salt):
+        if args.command == "list":
+            if not payload["entries"]:
+                print("Vault is empty.")
+            for entry in payload["entries"]:
+                print(f"{entry['id']}{entry['label']}")
+        elif args.command == "show":
+            entry = find_entry(payload, args.entry_id)
+            for field in ("id", "label", "username", "notes"):
+                print(f"{field.capitalize()}:{entry[field]}")
+            print("Password: [hidden]")
+        elif args.command == "add":
+            identifier = add_entry(payload)
+            storage.save(encrypt_vault(payload, key, salt))
+            print(f"Entry added:{identifier}")
+        elif args.command == "update":
+            update_entry(payload, args.entry_id, args.field)
+            storage.save(encrypt_vault(payload, key, salt))
+            print("Entry updated.")
+        elif args.command == "delete":
+            if not delete_entry(payload, args.entry_id):
+                print("Deletion cancelled.")
+                return
+            storage.save(encrypt_vault(payload, key, salt))
+            print("Entry deleted.")
+        elif args.command == "change-master":
+            change_master(storage, payload)
+            print("Master password changed.")
 
 
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
-        if args.command == "show":
+        if args.command in RECORD_COMMANDS:
             entry_id(args.entry_id)
         require_terminal()
-        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-        os.umask(0o077)
+        harden_process()
+        if args.command == "generate":
+            print(generate_password(args.length))
+            return 0
         with locked_storage(create=args.command == "init") as storage:
-            if args.command == "init":
-                initialize(storage)
-                print("Vault created.")
-                return 0
-            with unlocked(storage) as (payload, key, salt):
-                if args.command == "add":
-                    identifier = add_entry(payload)
-                    storage.save(encrypt_vault(payload, key, salt))
-                    print(f"Entry added: {identifier}")
-                elif args.command == "list":
-                    if not payload["entries"]:
-                        print("Vault is empty.")
-                    for entry in payload["entries"]:
-                        print(f"{entry['id']}  {entry['label']}")
-                else:
-                    entry = next(
-                        (item for item in payload["entries"] if item["id"] == args.entry_id),
-                        None,
-                    )
-                    if entry is None:
-                        raise VaultError("Entry not found.")
-                    for field in ("id", "label", "username", "notes"):
-                        print(f"{field.capitalize()}: {entry[field]}")
-                    print("Password: [hidden]")
+            run(args, storage)
         return 0
     except VaultError as error:
-        print(f"Error: {error}", file=sys.stderr)
+        print(f"Error:{error}", file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):
         print("\nOperation interrupted; check vault state before retrying.", file=sys.stderr)
