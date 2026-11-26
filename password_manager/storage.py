@@ -51,6 +51,7 @@ def check_file(fd):
 class Storage:
     def __init__(self, directory_fd):
         self.directory_fd = directory_fd
+        self.snapshot = None
 
     def open_file(self, name, flags):
         fd = os.open(name, flags | FILE_FLAGS, 0o600, dir_fd=self.directory_fd)
@@ -77,6 +78,7 @@ class Storage:
             raw = stream.read(MAX_FILE + 1)
         if len(raw) > MAX_FILE:
             raise VaultError("Vault file is too large.")
+        self.snapshot = raw
         return raw
 
     def write_new_file(self, name, raw):
@@ -104,8 +106,10 @@ class Storage:
             raise VaultError("Vault was written, but durability could not be confirmed.") from None
 
     def save(self, raw):
-        fd = self.open_file(VAULT, os.O_RDONLY)
-        os.close(fd)
+        # Integrity check: never overwrite a vault that changed after this command read it.
+        expected = self.snapshot
+        if expected is None or self.read() != expected:
+            raise VaultError("Vault changed on disk during this command; nothing was saved.")
         temporary = ".vault-" + secrets.token_hex(16) + ".tmp"
         self.write_new_file(temporary, raw)
         try:
@@ -113,6 +117,7 @@ class Storage:
                 temporary, VAULT,
                 src_dir_fd=self.directory_fd, dst_dir_fd=self.directory_fd,
             )
+            self.snapshot = raw
             try:
                 os.fsync(self.directory_fd)
             except OSError:
@@ -120,6 +125,16 @@ class Storage:
         finally:
             with suppress(FileNotFoundError):
                 os.unlink(temporary, dir_fd=self.directory_fd)
+
+    def append(self, name, data, limit):
+        """Append to a private log file; when it is full, keep one older copy."""
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
+        with os.fdopen(self.open_file(name, flags), "ab") as stream:
+            full = os.fstat(stream.fileno()).st_size + len(data) > limit
+        if full:
+            os.replace(name, name + ".1", src_dir_fd=self.directory_fd, dst_dir_fd=self.directory_fd)
+        with os.fdopen(self.open_file(name, flags), "ab") as stream:
+            stream.write(data)
 
 
 @contextmanager

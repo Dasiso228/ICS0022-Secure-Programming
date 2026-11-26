@@ -10,6 +10,8 @@ GENERATED_LENGTH = (12, 128)
 class VaultError(Exception):
     pass
 
+class AuthenticationError(VaultError):
+    pass
 
 def wipe(buffer):
     if buffer is not None:

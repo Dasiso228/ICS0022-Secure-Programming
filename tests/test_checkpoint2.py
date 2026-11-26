@@ -187,12 +187,12 @@ class StorageTests(unittest.TestCase):
         self.create()
         before = self.vault.read_bytes()
         with locked_storage(home=self.home) as storage:
+            storage.read()
             with patch("password_manager.storage.os.fsync", side_effect=OSError("simulated")):
                 with self.assertRaises(OSError):
                     storage.save(b"changed encrypted fixture")
         self.assertEqual(self.vault.read_bytes(), before)
         self.assertEqual(list(self.directory.glob("*.tmp")), [])
-
 
 class CliTests(unittest.TestCase):
     def setUp(self):

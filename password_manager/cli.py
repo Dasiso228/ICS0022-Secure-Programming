@@ -5,10 +5,11 @@ import sys
 
 from cryptography.exceptions import UnsupportedAlgorithm
 
+from .audit import audit
 from .auth import require_terminal
 from .crypto import encrypt_vault
 from .storage import locked_storage
-from .validation import FIELD_LIMITS, VaultError, entry_id, password_length
+from .validation import AuthenticationError, FIELD_LIMITS, VaultError, entry_id, password_length
 from .vault import (
     add_entry, change_master, delete_entry, find_entry, generate_password, initialize,
     unlocked, update_entry,
@@ -52,39 +53,48 @@ def harden_process():
 
 
 def run(args, storage):
-    """Run one vault command. Every command except init unlocks the vault first."""
+    """Run one vault command and return its outcome and safe details for the audit log.
+
+    Every command except init unlocks the vault first.
+    """
     if args.command == "init":
         initialize(storage)
         print("Vault created.")
-        return
+        return "success", {}
     with unlocked(storage) as (payload, key, salt):
         if args.command == "list":
             if not payload["entries"]:
                 print("Vault is empty.")
             for entry in payload["entries"]:
-                print(f"{entry['id']}{entry['label']}")
+                print(f"{entry['id']}  {entry['label']}")
+            return "success", {}
         elif args.command == "show":
             entry = find_entry(payload, args.entry_id)
             for field in ("id", "label", "username", "notes"):
-                print(f"{field.capitalize()}:{entry[field]}")
+                print(f"{field.capitalize()}: {entry[field]}")
             print("Password: [hidden]")
+            return "success", {"entry_id": args.entry_id}
         elif args.command == "add":
             identifier = add_entry(payload)
             storage.save(encrypt_vault(payload, key, salt))
-            print(f"Entry added:{identifier}")
+            print(f"Entry added: {identifier}")
+            return "success", {"entry_id": identifier}
         elif args.command == "update":
             update_entry(payload, args.entry_id, args.field)
             storage.save(encrypt_vault(payload, key, salt))
             print("Entry updated.")
+            return "success", {"entry_id": args.entry_id, "field": args.field}
         elif args.command == "delete":
             if not delete_entry(payload, args.entry_id):
                 print("Deletion cancelled.")
-                return
+                return "cancelled", {"entry_id": args.entry_id}
             storage.save(encrypt_vault(payload, key, salt))
             print("Entry deleted.")
+            return "success", {"entry_id": args.entry_id}
         elif args.command == "change-master":
             change_master(storage, payload)
             print("Master password changed.")
+            return "success", {}
 
 
 def main(argv=None):
@@ -98,10 +108,18 @@ def main(argv=None):
             print(generate_password(args.length))
             return 0
         with locked_storage(create=args.command == "init") as storage:
-            run(args, storage)
+            try:
+                outcome, details = run(args, storage)
+            except BaseException as error:
+                # Log the failure by exception type only; messages may contain details.
+                outcome = "denied" if isinstance(error, AuthenticationError) else "failure"
+                target = {"entry_id": args.entry_id} if args.command in RECORD_COMMANDS else {}
+                audit(storage, args.command, outcome, error=type(error).__name__, **target)
+                raise
+            audit(storage, args.command, outcome, **details)
         return 0
     except VaultError as error:
-        print(f"Error:{error}", file=sys.stderr)
+        print(f"Error: {error}", file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):
         print("\nOperation interrupted; check vault state before retrying.", file=sys.stderr)

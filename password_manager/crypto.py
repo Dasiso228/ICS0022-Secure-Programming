@@ -6,7 +6,9 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 
-from .validation import MAX_FILE, VaultError, json_bytes, load_json, validate_payload, wipe
+from .validation import (
+    MAX_FILE, AuthenticationError, VaultError, json_bytes, load_json, validate_payload, wipe,
+)
 
 KDF = {"name": "argon2id", "memory_kib": 65536, "passes": 3, "parallelism": 4}
 
@@ -92,7 +94,9 @@ def decrypt_vault(raw, master):
         return payload, key, salt
     except InvalidTag:
         wipe(key)
-        raise VaultError("Cannot unlock vault: wrong master password or damaged vault.") from None
+        raise AuthenticationError(
+            "Cannot unlock vault: wrong master password or damaged vault."
+        ) from None
     except BaseException:
         wipe(key)
         raise
