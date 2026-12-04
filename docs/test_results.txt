@@ -1,0 +1,62 @@
+Test results of the final version of the CLI Password Manager
+Date: 2026-12-04
+System: Alpine Linux v3.25 in a clean virtual machine, Python 3.14.10, cryptography 50.0.2
+Command: .venv/bin/python -m unittest discover -s tests -v
+
+test_bad_id_and_arguments_do_not_echo_secrets (test_checkpoint2.CliTests.test_bad_id_and_arguments_do_not_echo_secrets) ... ok
+test_failed_unlock_and_repeated_init_do_not_write (test_checkpoint2.CliTests.test_failed_unlock_and_repeated_init_do_not_write) ... ok
+test_hidden_input_fails_closed_and_redirects_rejected (test_checkpoint2.CliTests.test_hidden_input_fails_closed_and_redirects_rejected) ... ok
+test_init_add_list_show_and_persistence (test_checkpoint2.CliTests.test_init_add_list_show_and_persistence) ... ok
+test_short_master_and_mismatch_do_not_create_vault (test_checkpoint2.CliTests.test_short_master_and_mismatch_do_not_create_vault) ... ok
+test_bad_headers_rejected_before_key_derivation (test_checkpoint2.CryptoTests.test_bad_headers_rejected_before_key_derivation) ... ok
+test_new_nonce_for_each_save (test_checkpoint2.CryptoTests.test_new_nonce_for_each_save) ... ok
+test_payload_limits_and_controls (test_checkpoint2.CryptoTests.test_payload_limits_and_controls) ... ok
+test_round_trip_and_no_cleartext_at_rest (test_checkpoint2.CryptoTests.test_round_trip_and_no_cleartext_at_rest) ... ok
+test_wrong_password_and_tampering_fail (test_checkpoint2.CryptoTests.test_wrong_password_and_tampering_fail) ... ok
+test_failed_write_preserves_old_vault (test_checkpoint2.StorageTests.test_failed_write_preserves_old_vault) ... ok
+test_modes_exclusive_create_and_replace (test_checkpoint2.StorageTests.test_modes_exclusive_create_and_replace) ... ok
+test_second_command_cannot_lock (test_checkpoint2.StorageTests.test_second_command_cannot_lock) ... ok
+test_symlinks_and_hardlinks_are_rejected (test_checkpoint2.StorageTests.test_symlinks_and_hardlinks_are_rejected) ... ok
+test_unsafe_permissions_and_oversize_are_rejected (test_checkpoint2.StorageTests.test_unsafe_permissions_and_oversize_are_rejected) ... ok
+test_change_master_reencrypts_the_vault (test_checkpoint3_features.CommandTests.test_change_master_reencrypts_the_vault) ... ok
+test_delete_requires_exact_confirmation (test_checkpoint3_features.CommandTests.test_delete_requires_exact_confirmation) ... ok
+test_empty_master_password_is_rejected (test_checkpoint3_features.CommandTests.test_empty_master_password_is_rejected) ... ok
+test_update_replaces_only_the_selected_field (test_checkpoint3_features.CommandTests.test_update_replaces_only_the_selected_field) ... ok
+test_change_master_wipes_new_password_and_key (test_checkpoint3_features.MemoryTests.test_change_master_wipes_new_password_and_key) ... ok
+test_core_dumps_disabled_and_new_files_private (test_checkpoint3_features.MemoryTests.test_core_dumps_disabled_and_new_files_private) ... ok
+test_failed_unlock_wipes_master_and_derived_key (test_checkpoint3_features.MemoryTests.test_failed_unlock_wipes_master_and_derived_key) ... ok
+test_init_wipes_master_and_key (test_checkpoint3_features.MemoryTests.test_init_wipes_master_and_key) ... ok
+test_plaintext_buffers_wiped_after_encryption_and_decryption (test_checkpoint3_features.MemoryTests.test_plaintext_buffers_wiped_after_encryption_and_decryption) ... ok
+test_secrets_wiped_when_command_fails (test_checkpoint3_features.MemoryTests.test_secrets_wiped_when_command_fails) ... ok
+test_unlock_wipes_master_and_key_and_clears_entries (test_checkpoint3_features.MemoryTests.test_unlock_wipes_master_and_key_and_clears_entries) ... ok
+test_wipe_overwrites_buffers (test_checkpoint3_features.MemoryTests.test_wipe_overwrites_buffers) ... ok
+test_control_and_invisible_characters_rejected_without_echo (test_checkpoint3_features.ValidationTests.test_control_and_invisible_characters_rejected_without_echo) ... ok
+test_entry_ids_reject_traversal_and_injection (test_checkpoint3_features.ValidationTests.test_entry_ids_reject_traversal_and_injection) ... ok
+test_field_limits_count_utf8_bytes (test_checkpoint3_features.ValidationTests.test_field_limits_count_utf8_bytes) ... ok
+test_generate_length_is_strict (test_checkpoint3_features.ValidationTests.test_generate_length_is_strict) ... ok
+test_generated_passwords_are_strong_and_unique (test_checkpoint3_features.ValidationTests.test_generated_passwords_are_strong_and_unique) ... ok
+test_invalid_arguments_rejected_before_any_prompt (test_checkpoint3_features.ValidationTests.test_invalid_arguments_rejected_before_any_prompt) ... ok
+test_prompts_trim_metadata_but_keep_passwords_exact (test_checkpoint3_features.ValidationTests.test_prompts_trim_metadata_but_keep_passwords_exact) ... ok
+test_required_optional_and_wrong_types (test_checkpoint3_features.ValidationTests.test_required_optional_and_wrong_types) ... ok
+test_another_os_user_cannot_use_the_vault (test_checkpoint3_security.AccessControlTests.test_another_os_user_cannot_use_the_vault) ... ok
+test_every_record_command_requires_the_master_password (test_checkpoint3_security.AccessControlTests.test_every_record_command_requires_the_master_password) ... ok
+test_unknown_entry_is_refused_without_changes (test_checkpoint3_security.AccessControlTests.test_unknown_entry_is_refused_without_changes) ... ok
+test_ctrl_c_is_handled_without_traceback (test_checkpoint3_security.ErrorHandlingTests.test_ctrl_c_is_handled_without_traceback) ... ok
+test_unexpected_error_is_generic_and_logged_by_type_only (test_checkpoint3_security.ErrorHandlingTests.test_unexpected_error_is_generic_and_logged_by_type_only) ... ok
+test_vault_changed_on_disk_is_not_overwritten (test_checkpoint3_security.ErrorHandlingTests.test_vault_changed_on_disk_is_not_overwritten) ... ok
+test_log_file_is_private_bounded_and_never_followed (test_checkpoint3_security.LoggingTests.test_log_file_is_private_bounded_and_never_followed) ... ok
+test_log_never_contains_secrets_or_entry_contents (test_checkpoint3_security.LoggingTests.test_log_never_contains_secrets_or_entry_contents) ... ok
+test_log_records_who_did_what_and_when (test_checkpoint3_security.LoggingTests.test_log_records_who_did_what_and_when) ... ok
+test_copy_requires_the_master_password (test_clipboard.ClipboardTests.test_copy_requires_the_master_password) ... ok
+test_copy_wipes_its_temporary_buffer (test_clipboard.ClipboardTests.test_copy_wipes_its_temporary_buffer) ... ok
+test_ctrl_c_clears_the_clipboard_at_once (test_clipboard.ClipboardTests.test_ctrl_c_clears_the_clipboard_at_once) ... ok
+test_failing_clipboard_tool_reports_a_generic_error (test_clipboard.ClipboardTests.test_failing_clipboard_tool_reports_a_generic_error) ... ok
+test_generate_copies_a_new_password_without_printing_it (test_clipboard.ClipboardTests.test_generate_copies_a_new_password_without_printing_it) ... ok
+test_missing_clipboard_fails_before_unlock (test_clipboard.ClipboardTests.test_missing_clipboard_fails_before_unlock) ... ok
+test_show_copy_puts_password_on_clipboard_and_clears_it (test_clipboard.ClipboardTests.test_show_copy_puts_password_on_clipboard_and_clears_it) ... ok
+test_tool_is_chosen_by_desktop_and_fails_closed (test_clipboard.ClipboardTests.test_tool_is_chosen_by_desktop_and_fails_closed) ... ok
+
+----------------------------------------------------------------------
+Ran 52 tests in 44.469s
+
+OK

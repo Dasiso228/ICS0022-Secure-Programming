@@ -7,6 +7,7 @@ from cryptography.exceptions import UnsupportedAlgorithm
 
 from .audit import audit
 from .auth import require_terminal
+from .clipboard import CLEAR_AFTER, clear_after, clipboard_command, copy_to_clipboard
 from .crypto import encrypt_vault
 from .storage import locked_storage
 from .validation import AuthenticationError, FIELD_LIMITS, VaultError, entry_id, password_length
@@ -25,20 +26,28 @@ class SafeParser(argparse.ArgumentParser):
 
 
 def parser():
-    result = SafeParser(description="Local password manager: Checkpoint 3.")
+    result = SafeParser(
+        description="Local command-line password manager with an encrypted vault.",
+        epilog="Passwords are never printed. 'show ENTRY_ID --copy' copies a stored password "
+               f"to the clipboard and clears the clipboard after {CLEAR_AFTER} seconds.",
+    )
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("init", help="Create a vault")
     commands.add_parser("add", help="Add an encrypted entry")
     commands.add_parser("list", help="List entry IDs and labels")
-    show = commands.add_parser("show", help="View an entry with its password hidden")
+    show = commands.add_parser("show", help="View an entry; the password stays hidden")
     show.add_argument("entry_id", metavar="ENTRY_ID")
+    show.add_argument(
+        "--copy", action="store_true",
+        help=f"copy the password to the clipboard for {CLEAR_AFTER} seconds",
+    )
     update = commands.add_parser("update", help="Replace one field of an entry")
     update.add_argument("entry_id", metavar="ENTRY_ID")
     update.add_argument("field", choices=list(FIELD_LIMITS))
     delete = commands.add_parser("delete", help="Delete an entry after confirmation")
     delete.add_argument("entry_id", metavar="ENTRY_ID")
     commands.add_parser("change-master", help="Re-encrypt the vault with a new master password")
-    generate = commands.add_parser("generate", help="Print a new random password")
+    generate = commands.add_parser("generate", help="Copy a new random password to the clipboard")
     generate.add_argument(
         "--length", type=password_length, default=20, metavar="N",
         help="12 to 128 characters (default 20)",
@@ -52,7 +61,7 @@ def harden_process():
     os.umask(0o077)
 
 
-def run(args, storage):
+def run(args, storage, tool=None):
     """Run one vault command and return its outcome and safe details for the audit log.
 
     Every command except init unlocks the vault first.
@@ -73,7 +82,10 @@ def run(args, storage):
             for field in ("id", "label", "username", "notes"):
                 print(f"{field.capitalize()}: {entry[field]}")
             print("Password: [hidden]")
-            return "success", {"entry_id": args.entry_id}
+            if tool is None:
+                return "success", {"entry_id": args.entry_id}
+            copy_to_clipboard(tool, entry["password"])
+            return "success", {"entry_id": args.entry_id, "copied": True}
         elif args.command == "add":
             identifier = add_entry(payload)
             storage.save(encrypt_vault(payload, key, salt))
@@ -104,19 +116,25 @@ def main(argv=None):
             entry_id(args.entry_id)
         require_terminal()
         harden_process()
+        copying = args.command == "generate" or getattr(args, "copy", False)
+        # Find the clipboard before any password is requested, so nothing is unlocked in vain.
+        tool = clipboard_command() if copying else None
         if args.command == "generate":
-            print(generate_password(args.length))
-            return 0
-        with locked_storage(create=args.command == "init") as storage:
-            try:
-                outcome, details = run(args, storage)
-            except BaseException as error:
-                # Log the failure by exception type only; messages may contain details.
-                outcome = "denied" if isinstance(error, AuthenticationError) else "failure"
-                target = {"entry_id": args.entry_id} if args.command in RECORD_COMMANDS else {}
-                audit(storage, args.command, outcome, error=type(error).__name__, **target)
-                raise
-            audit(storage, args.command, outcome, **details)
+            copy_to_clipboard(tool, generate_password(args.length))
+        else:
+            with locked_storage(create=args.command == "init") as storage:
+                try:
+                    outcome, details = run(args, storage, tool)
+                except BaseException as error:
+                    # Log the failure by exception type only; messages may contain details.
+                    outcome = "denied" if isinstance(error, AuthenticationError) else "failure"
+                    target = {"entry_id": args.entry_id} if args.command in RECORD_COMMANDS else {}
+                    audit(storage, args.command, outcome, error=type(error).__name__, **target)
+                    raise
+                audit(storage, args.command, outcome, **details)
+        if tool is not None:
+            # The vault is already closed and its key wiped while the program waits.
+            clear_after(tool)
         return 0
     except VaultError as error:
         print(f"Error: {error}", file=sys.stderr)

@@ -194,6 +194,7 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(self.vault.read_bytes(), before)
         self.assertEqual(list(self.directory.glob("*.tmp")), [])
 
+
 class CliTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix=".test-vault-", dir=Path.home())

@@ -104,7 +104,7 @@ def change_master(storage, payload):
 def generate_password(length=20):
     low, high = GENERATED_LENGTH
     if not low <= length <= high:
-        raise VaultError(f"Password length must be from{low} to{high}.")
+        raise VaultError(f"Password length must be from {low} to {high}.")
     while True:
         password = "".join(secrets.choice(ALPHABET) for _ in range(length))
         if (any(character.islower() for character in password)

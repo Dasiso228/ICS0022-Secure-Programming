@@ -1,73 +1,83 @@
 # CLI Password Manager
 
-Secure Programming, ICS0022. Checkpoint 3: feature-complete, near-final version.
+A local command-line password manager for the course ICS0022 Secure Programming
+(Tallinn University of Technology, 2026). Every operating-system user keeps
+website credentials in a private vault, `~/.securepm/vault.json`, which is
+encrypted with AES-256-GCM under a key derived from the master password with
+Argon2id. Every command that uses the vault asks for the master password again
+and then exits.
 
-## Scope and current status
+Stored passwords are never printed. To use a password, copy it to the desktop
+clipboard with `show ENTRY_ID --copy`; the program clears the clipboard after
+20 seconds.
 
-A local command-line password manager for one user per operating-system account.
-The design targets Linux and macOS and stores the encrypted vault at
-`~/.securepm/vault.json`. Each command accessing an existing vault authenticates
-again and then exits.
+The project report is `docs/ICS0022_Final_Report.pdf`.
 
-Checkpoint 3 completes every command planned in Checkpoint 1 and adds a
-structured audit log, an integrity check before every write, stricter input
-handling and a larger test suite. Cloud synchronisation, shared accounts, a web
-interface and password recovery remain outside the project scope.
+## Commands
 
 | Command | Behaviour |
 | --- | --- |
-| `init` | Confirm a new master password and create a vault without overwriting one. |
-| `add` | Authenticate, prompt for an entry and save it encrypted. |
-| `list` | Authenticate and print only entry IDs and labels. |
-| `show ENTRY_ID` | Authenticate and print metadata; the password is always `[hidden]`. |
-| `update ENTRY_ID FIELD` | Authenticate and replace one field: `label`, `username`, `password` or `notes`. |
-| `delete ENTRY_ID` | Authenticate, ask for the confirmation `yes` and delete the entry. |
-| `change-master` | Authenticate, confirm a new master password and re-encrypt the vault with a new salt and key. |
-| `generate [--length N]` | Print a new random password of 12 to 128 characters (default 20). It does not access the vault. |
+| `init` | Create a vault after confirming a new master password; an existing vault is never overwritten. |
+| `add` | Unlock the vault, ask for the label, username, password and note, and save the entry encrypted. |
+| `list` | Unlock the vault and print entry IDs and labels. |
+| `show ENTRY_ID` | Unlock the vault and print the entry; the password is shown as `[hidden]`. |
+| `show ENTRY_ID --copy` | As `show`, and copy the password to the clipboard for 20 seconds. |
+| `update ENTRY_ID FIELD` | Unlock the vault and replace one field: `label`, `username`, `password` or `notes`. |
+| `delete ENTRY_ID` | Unlock the vault and delete the entry after the confirmation `yes`. |
+| `change-master` | Unlock the vault and re-encrypt it with a new master password, salt and key. |
+| `generate [--length N]` | Copy a new random password of 12 to 128 characters (default 20) to the clipboard for 20 seconds. |
 
-The command prefix is `.venv/bin/python -m password_manager`.
-Labels, usernames, passwords and notes are entered through prompts. Passwords
-are not command arguments. Password input does not echo; the program aborts if
-hidden input is unavailable. All commands require an interactive terminal.
+Passwords are entered only at hidden prompts and are never command arguments,
+so they do not appear in the shell history or the process list. All commands
+need an interactive terminal; the program refuses redirected input and output.
 
-Changes to the Checkpoint 1 plan: `show` masks the password, as required in
-Checkpoint 2. `update` takes the name of one field and replaces only that field.
-Stored passwords are never printed; `generate` prints only a new password that is
-not stored anywhere. The audit log records the operating-system user and the
-entry ID in addition to the planned time, operation and outcome.
+## Requirements
 
-## Requirements and setup
+- Linux or macOS with a local POSIX file system. The program was developed and
+  tested on Arch Linux.
+- Python 3.12 or newer and Git.
+- For `show --copy` and `generate`: a desktop clipboard tool. On Wayland this is
+  `wl-copy` (package `wl-clipboard`), on X11 `xclip`, and on macOS the built-in
+  `pbcopy`. Without a clipboard tool these two commands stop with an error and
+  copy nothing; all other commands work.
 
-Use Python 3.12 or newer, Git and a local POSIX filesystem. Run the application
-as the ordinary owner, without `sudo`. The user home and its parent directories
-must not be writable by another non-root user. The private `.securepm` directory
-must belong to the user and have mode `0700`.
+Run the program as the ordinary owner of the vault, without `sudo`. The home
+directory and its parent directories must not be writable by other users.
 
-On Arch Linux, install the system packages:
+## Installation
+
+On Arch Linux, install Python, Git and the clipboard tool of your session.
+`echo $XDG_SESSION_TYPE` prints `wayland` or `x11`:
 
 ```sh
-sudo pacman -Syu --needed python python-pip git
+sudo pacman -S --needed python python-pip git wl-clipboard   # Wayland
+sudo pacman -S --needed python python-pip git xclip          # X11
 ```
 
-On macOS, first install Python 3.12 or newer and Git. macOS is a design target;
-native macOS execution has not been verified.
+On macOS, install Python 3.12 or newer and Git, for example from python.org or
+with Homebrew. `pbcopy` is part of macOS.
 
-Clone this repository and open its root directory. Python needs no compilation
-step. Create the environment and install the pinned dependency:
+Clone the repository, open its root directory and create a virtual environment
+with the pinned dependency `cryptography==50.0.2`. Python needs no compilation:
 
 ```sh
-python3 --version
+git clone https://github.com/Dasiso228/ICS0022-Secure-Programming.git
+cd ICS0022-Secure-Programming
 python3 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m password_manager --help
 ```
 
-These commands also work in fish. Activation is unnecessary because the commands
-use the environment's Python directly. For optional fish activation, use
-`source .venv/bin/activate.fish`.
+The commands work in bash, zsh and fish. Activating the environment is not
+necessary because the commands call `.venv/bin/python` directly.
 
-## Run
+## User manual
+
+All commands start with `.venv/bin/python -m password_manager`, run from the
+repository root.
+
+### Create a vault and add entries
 
 ```sh
 .venv/bin/python -m password_manager init
@@ -75,108 +85,134 @@ use the environment's Python directly. For optional fish activation, use
 .venv/bin/python -m password_manager list
 ```
 
-Copy a 32-character ID from `list` and use it instead of `ENTRY_ID`:
+`init` asks for a new master password twice. It must contain at least 15
+characters; use a long, unique passphrase. There is no password reset: without
+the master password the vault cannot be opened.
+
+`add` asks for the master password, then for the label, username, password and
+an optional note. The password prompt does not echo. `add` prints the ID of the
+new entry. `list` prints the 32-character ID and the label of every entry.
+
+### View an entry and use its password
+
+Copy an ID from `list` and use it instead of `ENTRY_ID`:
 
 ```sh
 .venv/bin/python -m password_manager show ENTRY_ID
+.venv/bin/python -m password_manager show ENTRY_ID --copy
+```
+
+`show` prints the ID, label, username and note; the password is always shown as
+`[hidden]`. With `--copy`, the program also copies the password to the
+clipboard, closes the vault and waits 20 seconds. Paste the password where you
+need it within this time. Then the program clears the clipboard and prints
+`Clipboard cleared.`; Ctrl+C clears it at once.
+
+### Generate a password
+
+```sh
+.venv/bin/python -m password_manager generate
+.venv/bin/python -m password_manager generate --length 32
+```
+
+`generate` creates a random password from upper- and lowercase letters, digits
+and symbols with Python's `secrets` module and copies it to the clipboard for
+20 seconds. It does not print the password and does not use the vault. Paste it
+into the website and at the `Entry password:` prompt of `add` or `update`.
+
+### Change or delete entries
+
+```sh
 .venv/bin/python -m password_manager update ENTRY_ID password
 .venv/bin/python -m password_manager delete ENTRY_ID
 .venv/bin/python -m password_manager change-master
-.venv/bin/python -m password_manager generate --length 24
 ```
 
-A new master password must contain at least 15 characters and at most 1024
-UTF-8 bytes. Use a long, unique passphrase. Each command requests the master
-password independently. There is no password reset. Do not delete an existing
-vault to resolve an error. Repeated `init` refuses to overwrite it.
+`update` replaces one field: `label`, `username`, `password` or `notes`.
+`delete` asks for confirmation and deletes the entry only after the exact answer
+`yes`. `change-master` asks for the old master password and the new one twice,
+then re-encrypts the whole vault; the old master password stops working.
 
-## Storage and authentication
+### Input rules
 
-- `cryptography==50.0.2` supplies Argon2id and AES-256-GCM.
-- Argon2id: 32-byte key, random 16-byte salt, 65536 KiB memory, 3 passes, 4 lanes.
-- AES-GCM: fresh random 12-byte nonce on every save, full 16-byte tag.
-- The entire `entries` payload is encrypted, including IDs, labels, usernames,
-  passwords and notes. The outer JSON contains only `version`, `kdf`, `salt`,
-  `nonce` and `ciphertext`. Base64 is encoding, not encryption.
-- Every header field except `ciphertext` is authenticated as canonical JSON
-  associated data. The ciphertext field contains the encrypted payload and tag.
-- Successful tag verification authenticates the master-password-derived key.
-  No separate password hash, master password or encryption key is stored.
-- `change-master` requires the old password, generates a new salt and nonce and
-  re-encrypts the whole vault with the new key.
-- Wrong passwords or a failed authentication tag reveal no entries and do not
-  save changes. Their error message is deliberately the same.
-- The directory uses mode `0700`; vault, persistent lock, audit log and encrypted
-  temporary files use `0600`. Descriptor-based operations reject symlinks,
-  unexpected file types and hard links. Entry labels never become paths.
-- A persistent advisory lock covers the whole command. Before an update, the
-  vault is read again and compared with the bytes read at unlock; if another
-  program changed it during the command, nothing is saved. Updates sync encrypted
-  temporary data before atomic replacement and then sync the directory.
-
-## Input validation
-
-- Command arguments are parsed by `argparse` with a generic error message.
-  `ENTRY_ID` must be 32 lowercase hexadecimal characters, `FIELD` must be one of
-  the four entry fields and `--length` must be a whole number from 12 to 128.
+- Label, username and password are required; the note is optional and single-line.
 - Labels, usernames and notes are trimmed of surrounding spaces. Passwords are
-  stored exactly as typed. Label, username and password must not be empty.
-- Every field rejects control and other non-printable characters, including
-  escape sequences, tabs, line breaks, zero-width and bidirectional characters.
-  Output therefore cannot contain terminal control sequences.
-- Limits: 8 MiB outer file, 500 entries, 128 UTF-8 bytes per label, 256 per
-  username, 1024 per password, and 4096 per note.
-- The vault file is checked again on every load: strict JSON without duplicate
-  keys, exact header and entry structure, fixed KDF settings and field limits.
-- Deletion requires the exact answer `yes`. The program never uses a shell,
-  `eval` or `pickle`, so input cannot become a command.
+  stored exactly as typed.
+- Limits in UTF-8 bytes: label 128, username 256, password and master password
+  1024, note 4096. A vault holds at most 500 entries.
+- Control and other non-printable characters, such as tabs, line breaks,
+  terminal escape sequences, zero-width and bidirectional characters, are
+  rejected in every field.
+- `ENTRY_ID` must be 32 lowercase hexadecimal characters, `FIELD` one of the four
+  field names and `--length` a whole number from 12 to 128.
 
-## Audit log
+### Messages and exit codes
 
-Key events are written to `~/.securepm/audit.log` (mode `0600`) as one JSON
-object per line: UTC time, operating-system user, event, outcome and, where
-relevant, the entry ID, the changed field name or the exception class.
+Errors are short fixed messages without technical details, for example
+`Error: Cannot unlock vault: wrong master password or damaged vault.` A wrong
+password and a damaged vault deliberately give the same message.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Success, also a cancelled deletion |
+| 1 | Error; nothing was changed unless the message says otherwise |
+| 2 | Invalid command or arguments |
+| 130 | Interrupted with Ctrl+C or Ctrl+D |
+
+### Files
+
+The program keeps all its files in the private directory `~/.securepm` (mode
+`0700`):
+
+| File | Content |
+| --- | --- |
+| `vault.json` | Encrypted vault (mode `0600`) |
+| `vault.lock` | Lock file that lets only one command use the vault at a time (mode `0600`) |
+| `audit.log` | Audit log, one JSON object per event (mode `0600`) |
+| `audit.log.1` | Previous audit log after the log reaches 1 MiB |
+
+Keep encrypted backups of `vault.json` yourself. Do not delete the vault to
+solve an error: `init` refuses to overwrite it, and the data would be lost.
+
+### Audit log
+
+Every vault command writes one line to `~/.securepm/audit.log`:
 
 ```json
-{"time":"2026-11-18T21:23:56Z","user":"danila","event":"show","outcome":"denied","error":"AuthenticationError","entry_id":"02c12a2975d445d99476007ef0a6a149"}
+{"time":"2026-11-20T16:41:01Z","user":"dan","event":"show","outcome":"denied","error":"AuthenticationError","entry_id":"dc20f6bbc29743a78b481e605ccef210"}
 ```
 
-Outcomes are `success`, `cancelled`, `denied` (wrong master password or failed
-authentication) and `failure`. Passwords, keys, labels, usernames, notes and
-error messages are never logged. JSON encoding keeps every event on one line.
-When the file exceeds 1 MiB, it is renamed to `audit.log.1` and a new file is
-started. Failures before the private directory is verified (invalid arguments,
-missing vault directory, busy lock) and `generate` are not logged. If the log
-cannot be written, the command prints a warning and continues.
+A record contains the UTC time, the operating-system user, the command, the
+outcome (`success`, `cancelled`, `denied` or `failure`) and, where relevant, the
+entry ID, the changed field, `"copied":true` for `show --copy` and the class
+name of an error. Passwords, keys, labels, usernames, notes and error messages
+are never logged. `generate` and errors that happen before the private directory
+is checked are not logged.
 
-## Error handling and access control
+## Security design
 
-- Every error ends in one handler in `cli.main`, which prints a fixed message
-  and an exit code: 0 success, 1 error, 2 invalid arguments, 130 interrupted.
-  Stack traces and exception details are never shown. Ctrl+C and Ctrl+D are
-  handled without a traceback.
-- Each operating-system user has a separate vault in their own home directory. On
-  every file access, the program checks the owner, type, mode and link count of
-  the opened descriptor and refuses directories or files of another user.
-- Every record operation (`list`, `show`, `add`, `update`, `delete`,
-  `change-master`) first unlocks the vault with the master password in the same
-  command. There are no sessions or cached keys. Records are found only by ID
-  inside the authenticated vault. Denied attempts are logged.
-- Brute-force protection is provided by the cost of Argon2id, not by a retry
-  counter: an attacker who can run commands as the owner can also copy the vault
-  and guess offline, so a local counter would not add real protection.
-
-## Memory handling
-
-- The master password and derived keys are kept in `bytearray` buffers and
-  overwritten with zeros in `finally` blocks, also after errors. The master
-  password is wiped immediately after key derivation.
-- Decrypted and serialised plaintext buffers are wiped after use. Entries are
-  cleared from the payload when a command ends.
-- Core dumps are disabled and the file-creation mask is `077` before any secret
-  is read. Secrets are never accepted as arguments, printed or logged.
-- CPython cannot guarantee erasure of immutable strings, bytes or library
-  copies; swap and hibernation protection depend on the host (use encrypted swap).
+- **Encryption.** Argon2id derives a 32-byte key from the master password and a
+  random 16-byte salt (65,536 KiB memory, 3 passes, 4 lanes). AES-256-GCM
+  encrypts all entries together with a new random 12-byte nonce on every save
+  and a 16-byte tag. The file header is authenticated as associated data.
+- **Master password.** Neither the master password nor a hash of it is stored.
+  The key derived with Argon2id opens the vault only if the AES-GCM tag is
+  valid, so the tag check verifies the master password.
+- **Access control.** Each operating-system user has a separate vault. Every
+  opened directory and file is checked for owner, type, mode and link count;
+  symbolic links are refused. Every record operation, including `show --copy`,
+  requires the master password in the same command; there are no sessions.
+- **Input validation.** All arguments and fields follow allow-list rules. The
+  vault file is fully validated on every load. The program never uses a shell,
+  `eval` or `pickle`; the clipboard tool receives the password on standard input.
+- **Memory.** The master password, keys and plaintext buffers are `bytearray`
+  objects that are overwritten in `finally` blocks, also after errors. Core
+  dumps are disabled. Python cannot erase immutable string copies.
+- **Integrity of writes.** A lock covers the whole command. Before a save, the
+  program compares the vault on disk with the bytes it read at unlock and saves
+  nothing if they differ. New data is synced to a temporary file and atomically
+  renamed over the vault.
+- **Errors.** One central handler prints fixed messages without stack traces.
 
 ## Tests
 
@@ -184,36 +220,45 @@ cannot be written, the command prints a warning and continues.
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-The 45 tests are in three files:
+The 52 automated tests are in four files:
 
-- `test_checkpoint2.py` (15): encrypted round trips, persistence, wrong passwords,
-  modified ciphertext and headers, fresh nonces, input limits, permissions,
-  symlinks, hard links, locking, failed writes, exclusive creation and masking.
-- `test_checkpoint3_features.py` (21): input-validation edge cases, memory
-  handling (wiping, core dumps) and the `update`, `delete`, `change-master` and
-  `generate` commands.
+- `test_checkpoint2.py` (15): encryption round trip, wrong passwords, tampering,
+  fresh nonces, limits, permissions, links, locking, failed writes and masking.
+- `test_checkpoint3_features.py` (20): input-validation edge cases with exact
+  error messages, memory wiping, disabled core dumps, `update`, `delete` and
+  `change-master`.
 - `test_checkpoint3_security.py` (9): audit log content and absence of secrets,
-  private bounded log file, another user's vault, wrong passwords for every record
-  command, unknown entries, generic errors, Ctrl+C and the integrity check.
+  private log file, another user's files, the master password for every record
+  command, generic errors, Ctrl+C and the integrity check.
+- `test_clipboard.py` (8): clipboard tool selection, `show --copy`, `generate`,
+  clearing after the timeout and on Ctrl+C, wiping of the copied buffer and
+  failures that copy nothing.
 
-The CLI tests use a pseudo-terminal. They create temporary directories under the
-current user's home and remove them afterward; they do not use the real
-`~/.securepm` vault. Test credentials are artificial fixtures.
+The command tests run the program in a pseudo-terminal, in temporary
+directories under the home directory, with fake clipboard tools; they never
+touch a real vault or the real clipboard. The result of the final test run is
+in `docs/test_results.txt`.
 
-## Limitations and next work
+## Limitations
 
-This is a coursework project, not a security-audited production product.
-The application does not protect against root, a debugger, or malware
-running as the owner. Stored passwords are never displayed, and there is no
-clipboard integration, so the vault stores credentials but does not reveal them.
+The program cannot protect a vault against root, a debugger attached to the
+process or malware running as the owner. Python cannot guarantee that every
+copy of a secret is erased from memory. While a password is in the clipboard,
+other programs of the same desktop session can read it, and a clipboard history
+manager may keep a copy; disable clipboard history for this purpose. If the
+program is killed during the 20 seconds, the clipboard is not cleared. Someone
+who copies the vault can guess master passwords offline; Argon2id makes every
+guess slow but cannot protect a weak master password. Restoring an older valid
+copy of the vault is not detected.
 
-The lock coordinates cooperating commands. The integrity check detects changes
-made by other programs during a command, but a change in the short moment
-between the check and the replacement is not detected. An error after atomic
-replacement may mean the new file exists but its durability could not be
-confirmed; check the vault before retrying. An abrupt process termination
-can leave an encrypted temporary file. Rollback to an older valid vault is not
-detected. Keeping encrypted backups is the user's responsibility.
+## Repository contents
 
-The design documents are in the `docs` directory. See `CHECKPOINT2.md` and
-`CHECKPOINT3.md` for the progress notes.
+- `password_manager/`: the program (`cli.py`, `auth.py`, `vault.py`, `crypto.py`,
+  `storage.py`, `clipboard.py`, `audit.py`, `validation.py`).
+- `tests/`: the automated tests.
+- `docs/ICS0022_Final_Report.pdf` and `.docx`: the project report.
+- `docs/test_results.txt`: the output of the final test run.
+- `docs/screenshots/`: the figures of the report.
+- `docs/CLI_Password_Manager_Checkpoint1.pdf`, `docs/CLI_Password_Manager_Checkpoint2.pdf`,
+  `docs/CHECKPOINT2.md`, `docs/CHECKPOINT3.md` and `docs/ICS0022_CP3_Report_Draft.pdf`:
+  the documents of the three checkpoints.

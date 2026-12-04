@@ -53,17 +53,20 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(text_field("é" * 64, "label", 128), "é" * 64)
         for value in ("a" * 129, "é" * 65, "€" * 43):
             with self.subTest(size=len(value.encode())):
-                with self.assertRaises(VaultError):
+                with self.assertRaises(VaultError) as context:
                     text_field(value, "label", 128)
+                self.assertEqual(str(context.exception), "label exceeds 128 UTF-8 bytes.")
 
     def test_required_optional_and_wrong_types(self):
-        with self.assertRaises(VaultError):
+        with self.assertRaises(VaultError) as context:
             text_field("", "label", 128)
+        self.assertEqual(str(context.exception), "label must not be empty.")
         self.assertEqual(text_field("", "notes", 4096, required=False), "")
         for value in (None, 42, b"bytes", ["list"]):
             with self.subTest(value=value):
-                with self.assertRaises(VaultError):
+                with self.assertRaises(VaultError) as context:
                     text_field(value, "label", 128)
+                self.assertEqual(str(context.exception), "Invalid label.")
 
     def test_control_and_invisible_characters_rejected_without_echo(self):
         samples = (
@@ -74,7 +77,9 @@ class ValidationTests(unittest.TestCase):
             with self.subTest(value=ascii(value)):
                 with self.assertRaises(VaultError) as context:
                     text_field(value, "password", 1024)
-                self.assertNotIn(value, str(context.exception))
+                self.assertEqual(
+                    str(context.exception), "Control or non-printable characters in password.",
+                )
 
     def test_prompts_trim_metadata_but_keep_passwords_exact(self):
         with patch("builtins.input", return_value="  Example account  "):
@@ -95,16 +100,23 @@ class ValidationTests(unittest.TestCase):
         )
         for value in samples:
             with self.subTest(value=ascii(value)):
-                with self.assertRaises(VaultError):
+                with self.assertRaises(VaultError) as context:
                     entry_id(value)
+                self.assertEqual(
+                    str(context.exception),
+                    "Entry ID must contain 32 lowercase hexadecimal characters.",
+                )
 
     def test_generate_length_is_strict(self):
         self.assertEqual(password_length("12"), 12)
         self.assertEqual(password_length("128"), 128)
         for text in ("11", "129", "0", "-20", "20.0", " 20", "1e2", "\uff12\uff10", "", "twenty"):
             with self.subTest(text=ascii(text)):
-                with self.assertRaises(ValueError):
+                with self.assertRaises(ValueError) as context:
                     password_length(text)
+                self.assertEqual(
+                    str(context.exception), "Length must be a whole number from 12 to 128.",
+                )
 
     def test_generated_passwords_are_strong_and_unique(self):
         for length in (12, 20, 128):
@@ -115,8 +127,9 @@ class ValidationTests(unittest.TestCase):
                 self.assertTrue(any(character in group for character in password))
             text_field(password, "password", 1024)
         self.assertNotEqual(vault.generate_password(), vault.generate_password())
-        with self.assertRaises(VaultError):
+        with self.assertRaises(VaultError) as context:
             vault.generate_password(11)
+        self.assertEqual(str(context.exception), "Password length must be from 12 to 128.")
 
     def test_invalid_arguments_rejected_before_any_prompt(self):
         cases = (
@@ -328,14 +341,6 @@ class CommandTests(unittest.TestCase):
         code, output = self.run_cli(["list"], [("Master password: ", MASTER)])
         self.assertEqual(code, 1)
         self.assertIn("Cannot unlock vault", output)
-
-    def test_generate_prints_password_of_requested_length(self):
-        code, output = self.run_cli(["generate", "--length", "32"])
-        self.assertEqual(code, 0, output)
-        password = output.strip().splitlines()[-1]
-        self.assertEqual(len(password), 32)
-        text_field(password, "password", 1024)
-        self.assertFalse((self.home / ".securepm").exists())
 
     def test_empty_master_password_is_rejected(self):
         self.initialize()

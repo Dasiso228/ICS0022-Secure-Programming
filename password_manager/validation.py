@@ -10,8 +10,10 @@ GENERATED_LENGTH = (12, 128)
 class VaultError(Exception):
     pass
 
+
 class AuthenticationError(VaultError):
     pass
+
 
 def wipe(buffer):
     if buffer is not None:
@@ -20,13 +22,13 @@ def wipe(buffer):
 
 def text_field(value, field, limit, required=True):
     if type(value) is not str:
-        raise VaultError(f"Invalid{field}.")
+        raise VaultError(f"Invalid {field}.")
     if required and not value:
         raise VaultError(f"{field} must not be empty.")
     if not all(character.isprintable() for character in value):
-        raise VaultError(f"Control or non-printable characters in{field}.")
+        raise VaultError(f"Control or non-printable characters in {field}.")
     if len(value.encode("utf-8")) > limit:
-        raise VaultError(f"{field} exceeds{limit} UTF-8 bytes.")
+        raise VaultError(f"{field} exceeds {limit} UTF-8 bytes.")
     return value
 
 
@@ -40,7 +42,7 @@ def password_length(text):
     # Used by argparse: ValueError makes the parser print its generic error message.
     low, high = GENERATED_LENGTH
     if re.fullmatch(r"[0-9]{1,3}", text) is None or not low <= int(text) <= high:
-        raise ValueError(f"Length must be a whole number from{low} to{high}.")
+        raise ValueError(f"Length must be a whole number from {low} to {high}.")
     return int(text)
 
 

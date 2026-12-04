@@ -35,7 +35,7 @@ Course: ICS0022 Secure Programming. Stage: Checkpoint 3, near-final state (Week 
 | Structured logging of key events and secure error handling | `audit.py`; central handler in `cli.main` | `LoggingTests`, `ErrorHandlingTests` |
 | Per-user access control on every record operation | `check_directory`, `check_file`, `unlocked()`, `find_entry()` | `AccessControlTests` |
 | Test cases written and passing | 45 tests, including validation edge cases and memory checks | `.venv/bin/python -m unittest discover -s tests -v` |
-| Draft report | Introduction, Implementation, Security Analysis, Conclusion | `docs/CLI_Password_Manager_Checkpoint3.pdf` |
+| Draft report | Introduction, Implementation, Security Analysis, Conclusion | `docs/ICS0022_CP3_Report_Draft.pdf` |
 
 ## Changes to the Checkpoint 1 design
 
@@ -58,8 +58,6 @@ parameters and file layout are unchanged.
 - Audit log without secrets, mode `0600`: passed
 - Vault modified during a command is not overwritten: passed
 - GitHub repository URL: https://github.com/Dasiso228/ICS0022-Secure-Programming.git
-
-## Remaining work and limitations
 
 ## Project Status and Limitations
 
