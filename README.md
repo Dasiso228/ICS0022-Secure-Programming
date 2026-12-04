@@ -256,7 +256,7 @@ copy of the vault is not detected.
 - `password_manager/`: the program (`cli.py`, `auth.py`, `vault.py`, `crypto.py`,
   `storage.py`, `clipboard.py`, `audit.py`, `validation.py`).
 - `tests/`: the automated tests.
-- `docs/ICS0022_Final_Report.pdf` and `.docx`: the project report.
+- `docs/ICS0022_Final_Report.pdf`: the project report.
 - `docs/test_results.txt`: the output of the final test run.
 - `docs/screenshots/`: the figures of the report.
 - `docs/CLI_Password_Manager_Checkpoint1.pdf`, `docs/CLI_Password_Manager_Checkpoint2.pdf`,
